@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Participant Consent</title>
+    <script src="https://unpkg.com/pdf-lib"></script>
+    <script src="https://unpkg.com/@pdf-lib/fontkit"></script>
+    <style>
+        body {
+            display: flex;
+            height: 100vh;
+            margin: 0;
+        }
+        #pdfContainer {
+            flex: 1;
+            border-right: 1px solid #000;
+            overflow: auto;
+        }
+        #formContainer {
+            flex: 1;
+            padding: 20px;
+        }
+        canvas {
+            border: 1px solid #000;
+        }
+    </style>
+</head>
+<body>
+    <div id="pdfContainer">
+        <iframe src="consent_EN.pdf" width="99%" height="99%"></iframe>
+    </div>
+    <div id="formContainer">
+        <h2>Please read the informed consent form carefully and complete the information required for signing.</h2>
+        <form id="userForm">
+            <label for="name">Participant Name:</label><br>
+            <input type="text" id="name" required><br><br>
+            <label for="id">Participant ID:</label><br>
+            <input type="number" id="id" required><br><br>
+            <label for="email">E-mail Address:</label><br>
+            <input type="email" id="email" required><br><br>
+            <label for="signature">Signature:</label><br>
+            <canvas id="signature" width="300" height="100"></canvas>
+            <button type="button" onclick="clearCanvas()">Rewrite</button><br><br>
+            <button type="submit">Sign and download</button>
+    </form>
+</body>
+
+<script>
+    const canvas = document.getElementById('signature');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+
+    canvas.addEventListener('mousedown', () => { drawing = true; });
+    canvas.addEventListener('mouseup', () => { drawing = false; ctx.beginPath(); });
+    canvas.addEventListener('mousemove', draw);
+
+    function draw(e) {
+        if (!drawing) return;
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'black';
+
+        ctx.lineTo(e.clientX - canvas.offsetLeft, e.clientY - canvas.offsetTop);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(e.clientX - canvas.offsetLeft, e.clientY - canvas.offsetTop);
+    }
+
+    function clearCanvas() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+
+
+    document.getElementById('userForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const name = document.getElementById('name').value;
+        const email = document.getElementById('email').value;
+        const id = document.getElementById('id').value;
+        if (!name || !email || !id) {
+            alert('Please fill in all information.');
+            return;
+        }
+        const date = new Date().toLocaleDateString('en-UK', { year: 'numeric', month: 'long', day: 'numeric' });
+
+        const existingPdfBytes = await fetch('consent_EN.pdf').then(res => res.arrayBuffer());
+        const pdfDoc = await PDFLib.PDFDocument.load(existingPdfBytes);
+
+        const pages = pdfDoc.getPages();
+        const firstPage = pages[0];
+        const {width, height} = firstPage.getSize()
+
+        firstPage.drawText(name, { x: 170, y: height-150, size: 12});
+        firstPage.drawText(email, { x: 150, y: height-178, size: 12});
+        firstPage.drawText(id, { x: 460, y: height-150, size: 12});
+
+        const secondPage = pages[2];
+        secondPage.drawText(date, { x: 120, y: height-440, size: 12});
+        const imgData = canvas.toDataURL('image/png');
+        const pngImage = await pdfDoc.embedPng(imgData);
+        const pngDims = pngImage.scale(1);
+        secondPage.drawImage(pngImage, {
+            x: 260,
+            y: height-390,
+            width: pngDims.width/3,
+            height: pngDims.height/3,
+        });
+        
+        const pdfBytes = await pdfDoc.save()
+        
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `consent_${id}.pdf`;
+        link.click();
+
+        alert('The consent form has been signed and downloaded.');
+    });
+</script>
+
+</html>
